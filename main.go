@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/TheManticoreProject/Delegations/mode_add"
-	"github.com/TheManticoreProject/Delegations/mode_audit"
-	"github.com/TheManticoreProject/Delegations/mode_clear"
-	"github.com/TheManticoreProject/Delegations/mode_find"
-	"github.com/TheManticoreProject/Delegations/mode_monitor"
-	"github.com/TheManticoreProject/Delegations/mode_remove"
 	"github.com/TheManticoreProject/Manticore/logger"
 	"github.com/TheManticoreProject/Manticore/windows/credentials"
+	"github.com/TheManticoreProject/delegations/modes/mode_add"
+	"github.com/TheManticoreProject/delegations/modes/mode_audit"
+	"github.com/TheManticoreProject/delegations/modes/mode_clear"
+	"github.com/TheManticoreProject/delegations/modes/mode_find"
+	"github.com/TheManticoreProject/delegations/modes/mode_monitor"
+	"github.com/TheManticoreProject/delegations/modes/mode_remove"
 	"github.com/TheManticoreProject/goopts/parser"
 )
 
@@ -44,7 +44,7 @@ var (
 )
 
 func parseArgs() {
-	ap := parser.ArgumentsParser{Banner: "Delegations - by Remi GASCOU (Podalirius) @ TheManticoreProject - v1.0.1"}
+	ap := parser.ArgumentsParser{Banner: "manticore-delegations - by Remi GASCOU (Podalirius) @ TheManticoreProject - v1.0.1"}
 	ap.SetupSubParsing("mode", &mode, true)
 	ap.SetOptShowBannerOnHelp(true)
 	ap.SetOptShowBannerOnRun(true)
@@ -64,7 +64,7 @@ func main() {
 
 	creds, err := credentials.NewCredentials(authDomain, authUsername, authPassword, authHashes)
 	if err != nil {
-		logger.Warn(fmt.Sprintf("Error creating credentials: %s", err))
+		logger.Warnf("Error creating credentials: %s", err)
 		os.Exit(1)
 	}
 	switch mode {
@@ -79,12 +79,12 @@ func main() {
 	case "monitor":
 		err = mode_monitor.Run(domainController, ldapPort, creds, useLdaps, useKerberos, debug)
 		if err != nil {
-			logger.Warn(fmt.Sprintf("Error monitoring delegations: %s", err))
+			logger.Warnf("Error monitoring delegations: %s", err)
 		}
 	case "remove":
 		err = mode_remove.Run(delegationType, domainController, ldapPort, creds, useLdaps, useKerberos, distinguishedName, allowedToDelegateTo, allowedToActOnBehalfOfAnotherIdentity, withProtocolTransition, removeProtocolTransition, debug)
 	default:
-		logger.Warn(fmt.Sprintf("Invalid mode %q.", mode))
+		logger.Warnf("Invalid mode %q.", mode)
 		err = fmt.Errorf("invalid mode %q", mode)
 	}
 
