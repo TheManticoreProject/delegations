@@ -4,6 +4,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build Release Assets
@@ -13,7 +16,7 @@ jobs:
       matrix:
         os: [linux, windows, darwin]
         arch: [amd64, arm64, 386]
-        binaryname: [Delegations]
+        binaryname: [manticore-delegations]
         # Exclude incompatible couple of GOOS and GOARCH values
         exclude:
           - os: darwin
@@ -30,7 +33,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Build Binary
         env:
@@ -39,7 +42,7 @@ jobs:
         run: |
           mkdir -p build
           ls -lha
-          OUTPUT_PATH="./build/${{ matrix.binaryname }}-${{ matrix.os }}-${{ matrix.arch }}"
+          OUTPUT_PATH="build/${{ matrix.binaryname }}-${{ matrix.os }}-${{ matrix.arch }}"
           # Build the binary
           go build -ldflags="-s -w" -o $OUTPUT_PATH${{ matrix.os == 'windows' && '.exe' || '' }}
 

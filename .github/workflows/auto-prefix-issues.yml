@@ -1,0 +1,104 @@
+name: Auto-prefix & Label Issues
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: auto-prefix-issues-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  prefix_and_label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prefix and label the triggering issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const api = github.rest.issues;
+            const repo = context.repo;
+            const issueRef = { ...repo, issue_number: context.payload.issue.number };
+            const categoryLabels = {
+              bug: { color: 'd73a4a', description: "Something isn't working" },
+              enhancement: { color: 'a2eeef', description: 'New feature or request' },
+            };
+
+            function classifyTitle(title) {
+              const bug = /\b(?:bugs?|errors?|problems?|crash(?:ed|es|ing)?|fail(?:ed|s|ures?)?|fix(?:ed|es)?|regressions?)\b/i.test(title);
+              const enhancement = /\b(?:add|added|improve|improved|enhancements?|feature requests?)\b/i.test(title);
+              if (bug === enhancement) return;
+              return bug ? 'bug' : 'enhancement';
+            }
+
+            function planIssue(issue) {
+              if (issue.state !== 'open' || issue.pull_request) return;
+
+              const labels = issue.labels.map(label =>
+                (typeof label === 'string' ? label : label.name ?? '').toLowerCase()
+              );
+              const prefix = issue.title.match(/^\s*(?:\[(?:bug|enhancement)\]\s*)+/i)?.[0] ?? '';
+              const categories = new Set(labels.filter(label => Object.hasOwn(categoryLabels, label)));
+              for (const [, category] of prefix.matchAll(/\[(bug|enhancement)\]/gi)) {
+                categories.add(category.toLowerCase());
+              }
+              if (categories.size > 1) {
+                core.info(`Issue #${issue.number} has conflicting categories. Leaving it for triage.`);
+                return;
+              }
+
+              const [explicitCategory] = categories;
+              const category = explicitCategory ?? classifyTitle(issue.title);
+              if (!category) return;
+
+              const title = prefix ? undefined : `[${category}] ${issue.title}`;
+              const addLabel = !labels.includes(category);
+              if (title || addLabel) return { category, title, addLabel };
+            }
+
+            async function labelExists(label) {
+              try {
+                await api.getLabel(label);
+                return true;
+              } catch (error) {
+                if (error.status === 404) return false;
+                throw error;
+              }
+            }
+
+            async function ensureLabel(name) {
+              const label = { ...repo, name };
+              if (await labelExists(label)) return;
+
+              try {
+                await api.createLabel({ ...label, ...categoryLabels[name] });
+              } catch (error) {
+                // A concurrent run for another issue may have created this label.
+                if (error.status !== 422 || !(await labelExists(label))) throw error;
+              }
+            }
+
+            const { data: issue } = await api.get(issueRef);
+            let plan = planIssue(issue);
+            if (!plan) return;
+
+            if (plan.addLabel) {
+              await ensureLabel(plan.category);
+              // Recheck the issue after label lookup or creation, before writing.
+              const { data: currentIssue } = await api.get(issueRef);
+              const currentPlan = planIssue(currentIssue);
+              if (!currentPlan || currentPlan.category !== plan.category) return;
+              plan = currentPlan;
+            }
+
+            if (plan.title) {
+              await api.update({ ...issueRef, title: plan.title });
+              core.info(`Prefixed issue #${issueRef.issue_number} with [${plan.category}].`);
+            }
+            if (plan.addLabel) {
+              await api.addLabels({ ...issueRef, labels: [plan.category] });
+              core.info(`Added ${plan.category} label to issue #${issueRef.issue_number}.`);
+            }

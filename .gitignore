@@ -26,6 +26,10 @@ go.work.sum
 
 # Binary output directory
 bin/
+/build/
+/release/
+/manticore-delegations
 
 # Private build-time working documents
 .private/
+/.claude/
